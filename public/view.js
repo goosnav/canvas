@@ -16,6 +16,20 @@ let width = 1, height = 1, scale = 1, frame = 0, fitted = false;
 let selected = null, hover = null, grid = true, pencil = true, ink = 3;
 let drawing = false, tool = 'pencil', strokePointer = null, strokeCell = null, sprayTimer;
 const preview = new Map();
+export function boardColor(index) { return pixels[index]; }
+export let pickingCenter = false;
+function setPicking(value) {
+  pickingCenter = value;
+  document.querySelector('#queue-tool').setAttribute('aria-pressed', value);
+  document.getElementById(tool).setAttribute('aria-pressed', pencil && !value);
+  resetTaps();
+  changed();
+}
+function chooseCenter(cell) {
+  if (!cell) return;
+  setPicking(false);
+  viewEvents.dispatchEvent(new CustomEvent('queue-center', { detail: cell }));
+}
 export function inkAt(index) { return preview.get(index) ?? pixels[index]; }
 export function previewCell(index, color) {
   if (color === undefined) preview.delete(index);
@@ -198,6 +212,7 @@ function drawSegment(to) {
 }
 function mode(isPencil, nextTool = tool) {
   endStroke();
+  if (pickingCenter) setPicking(false);
   pencil = isPencil;
   tool = nextTool;
   surface.classList.toggle('pan', !pencil);
@@ -221,6 +236,12 @@ export function setDrawing(enabled) {
 for (const id of ['pencil', 'pen', 'spray', 'eraser']) {
   document.getElementById(id).onclick = () => mode(true, id);
 }
+document.querySelector('#queue-tool').onclick = () => {
+  const enable = !pickingCenter;
+  mode(true);
+  setPicking(enable);
+  if (enable) surface.focus({ preventScroll: true });
+};
 document.querySelector('#hand').onclick = () => mode(false);
 document.querySelector('#single-click').onchange = event => {
   singleClick = event.currentTarget.checked;
@@ -267,7 +288,7 @@ surface.addEventListener('pointerdown', event => {
   startPoint = lastPoint = gesture();
   moving = contacts.size > 1 || !pencil || event.button === 1;
   endStroke();
-  if (drawing && !moving && event.isPrimary) {
+  if (drawing && !pickingCenter && !moving && event.isPrimary) {
     strokePointer = event.pointerId;
     selected = null;
     hover = cellAt(startPoint);
@@ -307,6 +328,7 @@ function release(event, commit) {
     if (commit && end && (end.x !== strokeCell?.x || end.y !== strokeCell?.y)) drawSegment(end);
     endStroke();
   }
+  if (pickingCenter && commit && !moving && event.isPrimary) chooseCenter(cellAt(point(event)));
   if (commit && !drawing && !moving && pencil && !singleClick) {
     const p = point(event);
     selected = cellAt(p);
@@ -358,7 +380,8 @@ surface.addEventListener('keydown', e => {
   const dirs = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   if (e.key === 'Enter' || e.key === ' ') {
     e.preventDefault();
-    if (!drawing) viewEvents.dispatchEvent(new Event('place'));
+    if (pickingCenter) chooseCenter(selected ?? { x: clamp(Math.floor(center.x), 0, SIZE - 1), y: clamp(Math.floor(center.y), 0, SIZE - 1) });
+    else if (!drawing) viewEvents.dispatchEvent(new Event('place'));
     else if (selected && pencil) {
       endStroke();
       drawSegment(selected);
@@ -366,7 +389,7 @@ surface.addEventListener('keydown', e => {
     }
     return;
   }
-  if (e.key === 'Escape') { selected = null; changed(); invalidate(); return; }
+  if (e.key === 'Escape') { setPicking(false); selected = null; changed(); invalidate(); return; }
   if (!dirs[e.key]) return;
   e.preventDefault();
   const [dx, dy] = dirs[e.key];

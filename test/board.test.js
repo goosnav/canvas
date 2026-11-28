@@ -60,7 +60,7 @@ function client(port, path = 'live', id) {
   };
   return {
     read: () => messages.length ? Promise.resolve(messages.shift()) : new Promise(r => readers.push(r)),
-    stroke: (cells, color) => ws.send(JSON.stringify({ cells, color })),
+    stroke: (cells, color, receipt) => ws.send(JSON.stringify({ cells, color, receipt })),
     place: (x, y, color) => ws.send(JSON.stringify({ x, y, color })),
     close: () => ws.close(),
     closed: () => once(ws, 'close')
@@ -334,10 +334,10 @@ test('admin settings update connected browsers, protect writes, and survive rest
   assert.deepEqual(restored.ready.rules, separate);
   assert.deepEqual([...restored.snapshot.slice(6, 9)], [6, 6, 6]);
   const brush = restored.peer;
-  brush.stroke([3, 3, 8, 9, 10], 6);
+  brush.stroke([3, 3, 8, 9, 10], 6, true);
   for (const x of [8, 9]) assert.deepEqual(await brush.read(), { type: 'pixel', x, y: 0, color: 6 });
   assert.deepEqual(await brush.read(), { type: 'quota', remaining: 0, wait: 35000 });
-  assert.equal((await brush.read()).type, 'strokeEnd');
+  assert.deepEqual(await brush.read(), { type: 'strokeEnd', processed: 4 });
   brush.stroke([8, 9], 0);
   assert.equal((await brush.read()).remaining, 0);
   const eraser = (await open()).peer;

@@ -172,19 +172,22 @@ export class CanvasBoard extends DurableObject {
     const { x, y, color, cells } = move ?? {};
     if (!Number.isInteger(color) || color < 0 || color >= palette.length) return socket.close(1008, 'Invalid color');
     const stroke = cells !== undefined;
+    const receipt = stroke && move.receipt === true ? { processed: 0 } : {};
     if (stroke) {
       if (!Array.isArray(cells) || !cells.length || cells.length > STROKE_BATCH ||
           !cells.every(i => Number.isInteger(i) && i >= 0 && i < SIZE * SIZE)) return socket.close(1008, 'Invalid stroke');
-      if (this.rules.style !== 'drawing') return send(socket, JSON.stringify({ type: 'strokeEnd' }));
+      if (this.rules.style !== 'drawing') return send(socket, JSON.stringify({ type: 'strokeEnd', ...receipt }));
     } else if (![x, y].every(Number.isInteger) || x < 0 || y < 0 || x >= SIZE || y >= SIZE) {
       return socket.close(1008, 'Invalid pixel');
     }
 
     const now = Date.now();
     const quota = this.allowance(visitor, now);
-    if (!quota.remaining) return send(socket, JSON.stringify({ type: stroke ? 'strokeEnd' : 'limit', ...quota }));
+    if (!quota.remaining) return send(socket, JSON.stringify({ type: stroke ? 'strokeEnd' : 'limit', ...receipt, ...quota }));
     const rows = new Map(), changed = [];
+    let processed = 0;
     for (const index of stroke ? cells : [y * SIZE + x]) {
+      processed++;
       const rowY = Math.floor(index / SIZE), col = index % SIZE;
       if (!rows.has(rowY)) {
         const saved = this.sql.exec('SELECT pixels FROM stripes WHERE y = ?', rowY).toArray()[0];
@@ -196,7 +199,8 @@ export class CanvasBoard extends DurableObject {
       changed.push(index);
       if (changed.length === quota.remaining) break;
     }
-    if (!changed.length) return send(socket, JSON.stringify({ type: stroke ? 'strokeEnd' : 'same' }));
+    if (stroke && move.receipt === true) receipt.processed = processed;
+    if (!changed.length) return send(socket, JSON.stringify({ type: stroke ? 'strokeEnd' : 'same', ...receipt }));
 
     const remaining = quota.remaining - changed.length;
     const wait = quota.wait || this.rules.seconds * 1000;
@@ -228,7 +232,7 @@ export class CanvasBoard extends DurableObject {
     for (const peer of this.ctx.getWebSockets(this.rules.mode + ':' + visitor)) {
       send(peer, JSON.stringify({ type: 'quota', remaining, wait }));
     }
-    send(socket, JSON.stringify({ type: stroke ? 'strokeEnd' : 'placed' }));
+    send(socket, JSON.stringify({ type: stroke ? 'strokeEnd' : 'placed', ...receipt }));
   }
 
   webSocketClose(socket) { socket.close(1000, 'Disconnected'); }

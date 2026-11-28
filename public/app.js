@@ -1,6 +1,8 @@
+import { createDrawingQueue } from './drawing-queue.js';
+import { openEditor } from './queue-editor.js';
 import { rasterStroke } from './strokes.js';
 import { browserId, palette, SIZE, DRAWING_DEFAULTS, STROKE_BATCH } from './board.js';
-import { canvasPNG, chosen, sameColor, loadSnapshot, setPixel, setInk, singleClick, viewEvents, setDrawing, inkAt, previewCell } from './view.js';
+import { canvasPNG, chosen, sameColor, loadSnapshot, setPixel, setInk, singleClick, viewEvents, setDrawing, inkAt, previewCell, pickingCenter, boardColor } from './view.js';
 
 const $ = selector => document.querySelector(selector);
 const doubleClickHint = matchMedia('(pointer: coarse)').matches ? 'Double-tap a pixel' : 'Double-click a pixel';
@@ -13,7 +15,22 @@ let rules = { ...DRAWING_DEFAULTS };
 let available = rules.pixels;
 let socket, responseTimer, retryTimer, tick;
 // Keep one bounded batch in flight. Pending marks are a local overlay until the board confirms them.
-let queued = [], inFlight = [], flushFrame = 0, strokeTimeout;
+let queued = [], inFlight = [], flushFrame = 0, strokeTimeout, onReceipt;
+const drawingQueue = createDrawingQueue({
+  colorAt: boardColor,
+  state: () => ({
+    ready: live && socket?.readyState === WebSocket.OPEN,
+    drawing: rules.style === 'drawing',
+    busy: Boolean(inFlight.length || queued.length || pending),
+    available,
+    seconds: Math.max(0, Math.ceil((deadline - performance.now()) / 1000))
+  }),
+  sendBatch: sendStroke
+});
+viewEvents.addEventListener('queue-center', event => {
+  // Let the tap finish on the board before showing controls under the pointer.
+  requestAnimationFrame(() => openEditor(event.detail, ink, drawingQueue.add));
+});
 function clearQueued() {
   for (const mark of [...queued, ...inFlight]) previewCell(mark.index, undefined);
   queued = [];
@@ -27,8 +44,13 @@ function flushStroke() {
   const color = queued[0].color;
   let count = 1;
   while (count < Math.min(queued.length, available, STROKE_BATCH) && queued[count].color === color) count++;
-  inFlight = queued.splice(0, count);
-  socket.send(JSON.stringify({ color, cells: inFlight.map(mark => mark.index) }));
+  sendStroke(queued.splice(0, count));
+}
+function sendStroke(marks, confirm) {
+  onReceipt = confirm;
+  inFlight = marks;
+  const color = marks[0].color;
+  socket.send(JSON.stringify({ color, receipt: confirm ? true : undefined, cells: inFlight.map(mark => mark.index) }));
   strokeTimeout = setTimeout(() => socket.close(4000, 'Refresh drawing'), 8000);
 }
 viewEvents.addEventListener('stroke', ({ detail: { tool, from, to, color } }) => {
@@ -42,7 +64,9 @@ viewEvents.addEventListener('stroke', ({ detail: { tool, from, to, color } }) =>
   });
   if (!flushFrame && !inFlight.length && queued.length) flushFrame = requestAnimationFrame(flushStroke);
 });
-function finishBatch() {
+function finishBatch(processed) {
+  if (onReceipt && Number.isInteger(processed)) onReceipt(processed);
+  onReceipt = undefined;
   clearTimeout(strokeTimeout);
   for (const mark of inFlight) previewCell(mark.index, undefined);
   inFlight = [];
@@ -78,6 +102,8 @@ function update() {
   if (live && rules.style === 'drawing') {
     hint.textContent = waiting ? 'Refill in ' + seconds + 's' : 'Drag to draw';
   }
+  if (pickingCenter) hint.textContent = 'Choose the center on the canvas';
+  drawingQueue.wake();
   clearTimeout(tick);
   $('.turn').textContent = live ? available + '/' + rules.pixels + ' pixels' : rules.pixels + ' pixels / ' + rules.seconds + 's';
   if (seconds) tick = setTimeout(update, 250);
@@ -131,7 +157,7 @@ function connect() {
           if (event.remaining !== undefined) {
             available = event.remaining; deadline = performance.now() + event.wait;
           }
-          finishBatch();
+          finishBatch(event.processed);
           break;
         case 'quota':
         case 'limit':
@@ -149,7 +175,7 @@ function connect() {
   };
   ws.onclose = () => {
     if (ws !== socket) return;
-    clearQueued(); inFlight = []; clearTimeout(strokeTimeout);
+    clearQueued(); inFlight = []; onReceipt = undefined; clearTimeout(strokeTimeout);
     setDrawing(false);
     pending = 0; clearTimeout(responseTimer); setLive(false, 'Reconnecting…');
     retryTimer = setTimeout(connect, retry + Math.random() * 250);

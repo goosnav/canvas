@@ -36,6 +36,7 @@
       <button class="drawing-only" id="pen" title="Pen · 3-pixel tip" aria-pressed="false"><img src="/paint-tools/paintBrush.png" width="24" height="24" alt=""><span class="tool-label">Pen</span></button>
       <button class="drawing-only" id="spray" title="Spray can · hold to spray" aria-pressed="false"><img src="/paint-tools/paintAirbrush.png" width="24" height="24" alt=""><span class="tool-label">Spray</span></button>
       <button class="drawing-only" id="eraser" title="Eraser · paints white" aria-pressed="false"><img src="/paint-tools/paintEraser.png" width="24" height="24" alt=""><span class="tool-label">Eraser</span></button>
+      <button class="drawing-only" id="queue-tool" title="Queue drawing · choose a center" aria-pressed="false"><span class="queue-icon" aria-hidden="true"></span><span class="tool-label">Queue</span></button>
       <label class="classic-only placement-switch" title="Place one pixel on press with Pencil">
         <input id="single-click" type="checkbox" role="switch" autocomplete="off">
         <span class="switch-icon click-icon" aria-hidden="true"></span><span class="tool-label">Single click</span>
@@ -58,6 +59,7 @@
     <canvas id="top-ruler" class="ruler" aria-hidden="true"></canvas>
     <canvas id="left-ruler" class="ruler" aria-hidden="true"></canvas>
     <canvas id="surface" tabindex="0" aria-label="Pixel canvas. Use arrow keys to select and Enter to paint.">Enable JavaScript to edit the shared canvas.</canvas>
+    <div id="queue-status" aria-label="Drawing queue"></div>
     <aside class="navigator" aria-label="Canvas navigator">
       <details id="map-details" open>
         <summary>Navigator</summary>
@@ -83,10 +85,27 @@
   </div>
   <footer><span class="status-cell"><span id="connection" role="status"><i></i><span>Connecting…</span></span><a id="admin-open" href="#admin" aria-haspopup="dialog">Admin</a></span><span class="coords" id="coords">—, —</span><span class="size">3000 × 3000</span><span class="turn">128 pixels / 60s</span></footer>
 </main>
+<dialog id="queue-editor" aria-labelledby="queue-title">
+  <div class="titlebar"><b id="queue-title">Queue drawing</b><button type="button" id="queue-close" aria-label="Close drawing editor" class="title-button"></button></div>
+  <div class="queue-body">
+    <div class="queue-controls"><label>Source <select id="queue-source"><option value="draw">Draw</option><option value="upload">Upload image</option></select></label>
+      <label>Size <select id="queue-size"></select></label></div>
+    <div id="queue-bounds" hidden><label>Fit inside <input id="queue-width" type="number" min="1" max="64" value="64" aria-label="Maximum upload width"></label> × <input id="queue-height" type="number" min="1" max="64" value="64" aria-label="Maximum upload height"> px</div>
+    <label id="queue-file-label" hidden>Image <input type="file" id="queue-file" accept="image/*"></label>
+    <div class="queue-paper"><canvas id="queue-paper" width="32" height="32" tabindex="0" aria-label="Drawing editor. Drag to draw, or use arrow keys and Space to mark a pixel."></canvas></div>
+    <div id="queue-draw-tools">
+      <div id="queue-palette" role="group" aria-label="Drawing colors"></div>
+      <div class="queue-controls"><label>Tip <select id="queue-tip"><option value="1">1 px</option><option value="3">3 px</option><option value="7">7 px</option></select></label>
+        <button type="button" class="standard" id="queue-erase" aria-pressed="false">Erase</button></div>
+    </div>
+    <output id="queue-info"></output>
+    <div class="queue-actions"><span>Keep this tab open to draw.</span><button type="button" class="standard" id="queue-start" disabled>Add to queue</button></div>
+  </div>
+</dialog>
 <dialog id="guide">
   <form method="dialog">
     <div class="titlebar"><b>Canvas help</b><button aria-label="Close help" class="title-button">×</button></div>
-    <div class="guide-body"><p><span class="drawing-only">Tap with Pencil for one pixel or drag for a line. Pen draws a wider line. Hold Spray for a mist of color. Eraser paints white and shares your pixel budget.</span> <span class="classic-only">Choose a color, then double-click or double-tap a pixel to paint it. Turn on <b>Single click</b> to paint as soon as you press.</span> Use <b>Pan</b> to move without painting or <b>Lock canvas</b> to keep the view still. <span id="rule-help">The first changed pixel starts the timer. All placements refill together.</span></p>
+    <div class="guide-body"><p><span class="drawing-only">Tap with Pencil for one pixel or drag for a line. Pen draws a wider line. Hold Spray for a mist of color. Eraser paints white and shares your pixel budget. Choose Queue, then a center on the board, to upload or sketch a drawing that uses your turns automatically.</span> <span class="classic-only">Choose a color, then double-click or double-tap a pixel to paint it. Turn on <b>Single click</b> to paint as soon as you press.</span> Use <b>Pan</b> to move without painting or <b>Lock canvas</b> to keep the view still. <span id="rule-help">The first changed pixel starts the timer. All placements refill together.</span></p>
     <p>Select Pan and drag to move. Drag the Navigator thumbnail to move around the board. Scroll, pinch, or use the slider to zoom. <b>Fit</b> shows all nine million pixels.</p>
     <p>With the canvas focused, use the arrow keys to select a pixel and Enter to place it.</p><button class="standard">OK</button></div>
   </form>
