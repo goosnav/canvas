@@ -162,3 +162,12 @@ body:not(.drawing) .drawing-only,body.drawing .classic-only{display:none}
 @media(max-width:355px){.drawing .tools button{min-width:24px}.drawing .tools{gap:1px;padding-inline:2px}}
 
 #queue-bounds input{width:4em;font:inherit;padding:3px}
+
+#confirm-center{white-space:nowrap}
+#queue-source{display:inline-flex;border:1px solid #86929b;border-radius:3px;overflow:hidden}
+#queue-source label{position:relative;padding:5px 10px;background:#faf9f2;cursor:pointer}
+#queue-source label+label{border-left:1px solid #86929b}
+#queue-source input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+#queue-source label:has(:checked){background:#d7e7fa;box-shadow:inset 0 -2px #3263a1;color:#163d70}
+#queue-source label:has(:focus-visible){outline:2px dotted #134ea2;outline-offset:-3px}
+#queue-center-info{color:#17552a;font-weight:bold}

@@ -18,8 +18,15 @@ let drawing = false, tool = 'pencil', strokePointer = null, strokeCell = null, s
 const preview = new Map();
 export function boardColor(index) { return pixels[index]; }
 export let pickingCenter = false;
+const confirmCenter = document.querySelector('#confirm-center');
 function setPicking(value) {
   pickingCenter = value;
+  confirmCenter.hidden = !value;
+  selected = value ? {
+    x: clamp(Math.floor(center.x), 0, SIZE - 1),
+    y: clamp(Math.floor(center.y), 0, SIZE - 1)
+  } : null;
+  invalidate();
   document.querySelector('#queue-tool').setAttribute('aria-pressed', value);
   document.getElementById(tool).setAttribute('aria-pressed', pencil && !value);
   resetTaps();
@@ -30,6 +37,7 @@ function chooseCenter(cell) {
   setPicking(false);
   viewEvents.dispatchEvent(new CustomEvent('queue-center', { detail: cell }));
 }
+confirmCenter.onclick = () => chooseCenter(selected);
 export function inkAt(index) { return preview.get(index) ?? pixels[index]; }
 export function previewCell(index, color) {
   if (color === undefined) preview.delete(index);
@@ -142,6 +150,26 @@ function ruler(id, horizontal) {
   if (horizontal) c.fillRect(0, h - 1, w, 1);
   else c.fillRect(w - 1, 0, 1, h);
 }
+function drawCenterPin(x, y) {
+  ctx.save();
+  ctx.translate(x, y);
+  // Point in from the visible side when the center is near a screen edge.
+  ctx.scale(x < 22 ? -1 : 1, y < 26 ? -1 : 1);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(-15, -6);
+  ctx.lineTo(-10, -9);
+  ctx.lineTo(-18, -19);
+  ctx.lineTo(-13, -23);
+  ctx.lineTo(-5, -13);
+  ctx.lineTo(-1, -18);
+  ctx.closePath();
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'white'; ctx.lineWidth = 4; ctx.stroke();
+  ctx.strokeStyle = '#104123'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#45dc68'; ctx.fill();
+  ctx.restore();
+}
 function draw() {
   frame = 0;
   backing(surface, width, height);
@@ -158,7 +186,7 @@ function draw() {
     for (let x = ox % step; x < width; x += step) ctx.fillRect(Math.round(x), 0, 1, height);
     for (let y = oy % step; y < height; y += step) ctx.fillRect(0, Math.round(y), width, 1);
   }
-  for (const cell of [pencil ? hover : null, selected]) {
+  for (const cell of pickingCenter ? [] : [pencil ? hover : null, selected]) {
     if (!cell) continue;
     const x = ox + cell.x * scale, y = oy + cell.y * scale;
     const s = Math.max(scale, 5);
@@ -174,6 +202,7 @@ function draw() {
     ctx.fillRect(ox + index % SIZE * scale, oy + Math.floor(index / SIZE) * scale, scale, scale);
   }
   ctx.restore();
+  if (pickingCenter && selected) drawCenterPin(ox + (selected.x + .5) * scale, oy + (selected.y + .5) * scale);
   ruler('#top-ruler', true); ruler('#left-ruler', false);
   updateNavigator({
     x: center.x, y: center.y, width: width / scale, height: height / scale,
@@ -328,7 +357,10 @@ function release(event, commit) {
     if (commit && end && (end.x !== strokeCell?.x || end.y !== strokeCell?.y)) drawSegment(end);
     endStroke();
   }
-  if (pickingCenter && commit && !moving && event.isPrimary) chooseCenter(cellAt(point(event)));
+  if (pickingCenter && commit && !moving && event.isPrimary) {
+    const cell = cellAt(point(event));
+    if (cell) { selected = cell; changed(); }
+  }
   if (commit && !drawing && !moving && pencil && !singleClick) {
     const p = point(event);
     selected = cellAt(p);

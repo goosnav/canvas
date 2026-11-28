@@ -102,7 +102,10 @@ function update() {
   if (live && rules.style === 'drawing') {
     hint.textContent = waiting ? 'Refill in ' + seconds + 's' : 'Drag to draw';
   }
-  if (pickingCenter) hint.textContent = 'Choose the center on the canvas';
+  if (pickingCenter) {
+    const pin = chosen();
+    hint.textContent = 'Tap to move center · ' + pin.x + ', ' + pin.y;
+  }
   drawingQueue.wake();
   clearTimeout(tick);
   $('.turn').textContent = live ? available + '/' + rules.pixels + ' pixels' : rules.pixels + ' pixels / ' + rules.seconds + 's';

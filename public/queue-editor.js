@@ -1,6 +1,7 @@
 import { palette } from './board.js';
 import { TRANSPARENT, dither, drawingMarks, placement } from './queue-image.js';
 
+const MAX_SIDE = 256;
 const $ = id => document.getElementById(id);
 const dialog = $('queue-editor'), source = $('queue-source'), size = $('queue-size');
 const file = $('queue-file'), paper = $('queue-paper'), ctx = paper.getContext('2d');
@@ -11,16 +12,21 @@ let pointer = null, last, cursor, generation = 0, enqueue;
 function blank(side) {
   return { width: side, height: side, pixels: new Uint8Array(side * side).fill(TRANSPARENT), count: 0 };
 }
-function current() { return source.value === 'draw' ? sketch : uploaded; }
+function sourceMode() { return source.querySelector(':checked').value; }
+function current() { return sourceMode() === 'draw' ? sketch : uploaded; }
 function describe() {
   const art = current();
+  const centerInfo = $('queue-center-info');
+  centerInfo.textContent = 'Center (' + center.x + ', ' + center.y + ')';
   start.disabled = !art?.count;
   if (!art) {
-    info.textContent = image && source.value === 'upload' ? 'Use dimensions between 1 and 64 pixels.' : 'Choose an image to preview.';
+    info.textContent = image && sourceMode() === 'upload' ? `Use dimensions between 1 and ${MAX_SIDE} pixels.` : 'Choose an image to preview.';
     return;
   }
   const origin = placement(center, art.width, art.height);
-  info.textContent = art.width + ' × ' + art.height + ' at (' + origin.x + ', ' + origin.y + ') · ' + art.count + (art.count === 1 ? ' pixel' : ' pixels');
+  const actualX = origin.x + Math.floor(art.width / 2), actualY = origin.y + Math.floor(art.height / 2);
+  if (actualX !== center.x || actualY !== center.y) centerInfo.textContent = 'Center (' + actualX + ', ' + actualY + ') · shifted to fit board edge';
+  info.textContent = art.width + ' × ' + art.height + ' · ' + art.count + (art.count === 1 ? ' pixel' : ' pixels');
 }
 function paintCell(x, y, value) {
   if (value === TRANSPARENT) ctx.clearRect(x, y, 1, 1);
@@ -47,7 +53,7 @@ function convert() {
   $('queue-bounds').hidden = !custom;
   const w = custom ? $('queue-width').valueAsNumber : Number(size.value);
   const h = custom ? $('queue-height').valueAsNumber : Number(size.value);
-  if (!image || ![w,h].every(n => Number.isInteger(n) && n >= 1 && n <= 64)) { uploaded = null; return; }
+  if (!image || ![w,h].every(n => Number.isInteger(n) && n >= 1 && n <= MAX_SIDE)) { uploaded = null; return; }
   const dimensions = reducedSize(image.originalWidth, image.originalHeight, w, h);
   const canvas = document.createElement('canvas');
   canvas.width = dimensions.width;
@@ -58,10 +64,10 @@ function convert() {
   uploaded = { width: canvas.width, height: canvas.height, pixels, count: pixels.reduce((n, v) => n + (v !== TRANSPARENT), 0) };
 }
 function changeSource() {
-  const draw = source.value === 'draw';
+  const draw = sourceMode() === 'draw';
   $('queue-file-label').hidden = draw;
   $('queue-draw-tools').hidden = !draw;
-  size.replaceChildren(...(draw ? [16, 32, 64, 128, 256] : [32, 64]).map(n => new Option(n + ' px', n)));
+  size.replaceChildren(...[16, 32, 64, 128, MAX_SIDE].map(n => new Option(n + ' px', n)));
   if (!draw) size.add(new Option('Custom…', 'custom'));
   $('queue-bounds').hidden = true;
   size.value = draw ? sketch.width : 64;
@@ -70,7 +76,7 @@ function changeSource() {
 }
 source.onchange = changeSource;
 size.onchange = () => {
-  if (source.value === 'upload') convert();
+  if (sourceMode() === 'upload') convert();
   else {
     const resized = blank(Number(size.value));
     for (let y = 0; y < resized.height; y++) for (let x = 0; x < resized.width; x++) {
@@ -103,7 +109,7 @@ file.onchange = async () => {
     // Keep only a small thumbnail after import. Prefer a decoder that can resize during decoding.
     const originalWidth = decoded.naturalWidth, originalHeight = decoded.naturalHeight;
     if (!originalWidth || !originalHeight) throw new Error('Missing image dimensions');
-    const dimensions = reducedSize(originalWidth, originalHeight, 64, 64);
+    const dimensions = reducedSize(originalWidth, originalHeight, MAX_SIDE, MAX_SIDE);
     const thumbnail = document.createElement('canvas');
     thumbnail.width = dimensions.width; thumbnail.height = dimensions.height;
     const context = thumbnail.getContext('2d');
@@ -116,9 +122,9 @@ file.onchange = async () => {
     } finally { bitmap?.close(); }
     if (version !== generation || !dialog.open) return;
     image = { thumbnail, originalWidth, originalHeight };
-    if (source.value === 'upload') { convert(); render(); }
+    if (sourceMode() === 'upload') { convert(); render(); }
   } catch {
-    if (version === generation && source.value === 'upload') info.textContent = 'Could not read this image. Try PNG or JPEG.';
+    if (version === generation && sourceMode() === 'upload') info.textContent = 'Could not read this image. Try PNG or JPEG.';
   } finally { URL.revokeObjectURL(url); }
 };
 const swatches = palette.map(([name, hex], index) => {
@@ -162,7 +168,7 @@ function line(from, to) {
   describe();
 }
 paper.onpointerdown = event => {
-  if (source.value !== 'draw' || event.button !== 0 || pointer !== null) return;
+  if (sourceMode() !== 'draw' || event.button !== 0 || pointer !== null) return;
   pointer = event.pointerId;
   paper.setPointerCapture(pointer);
   last = cursor = point(event);
@@ -179,7 +185,7 @@ paper.onpointerup = event => {
 };
 paper.onpointercancel = paper.onlostpointercapture = event => { if (pointer === event.pointerId) pointer = null; };
 paper.onkeydown = event => {
-  if (source.value !== 'draw') return;
+  if (sourceMode() !== 'draw') return;
   const delta = { ArrowLeft: [-1,0], ArrowRight: [1,0], ArrowUp: [0,-1], ArrowDown: [0,1] }[event.key];
   if (delta) {
     event.preventDefault();
@@ -200,7 +206,7 @@ export function openEditor(cell, ink, add) {
   center = cell; enqueue = add; color = ink; erasing = false;
   cursor = { x: 0, y: 0 };
   sketch = blank(32);
-  source.value = 'draw';
+  source.querySelector('[value="draw"]').checked = true;
   updateInk(); changeSource();
   dialog.showModal();
 }

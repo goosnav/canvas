@@ -81,16 +81,19 @@
       <div class="current"><span id="sample"></span></div>
       <div id="palette" role="group" aria-label="Choose a pixel color"></div>
     </div>
-    <div class="placement"><span id="hint">Select a pixel</span><button class="classic-only" id="place" disabled>Place pixel</button></div>
+    <div class="placement"><span id="hint">Select a pixel</span><button class="standard" id="confirm-center" hidden>Use this center</button><button class="classic-only" id="place" disabled>Place pixel</button></div>
   </div>
   <footer><span class="status-cell"><span id="connection" role="status"><i></i><span>Connecting…</span></span><a id="admin-open" href="#admin" aria-haspopup="dialog">Admin</a></span><span class="coords" id="coords">—, —</span><span class="size">3000 × 3000</span><span class="turn">128 pixels / 60s</span></footer>
 </main>
 <dialog id="queue-editor" aria-labelledby="queue-title">
   <div class="titlebar"><b id="queue-title">Queue drawing</b><button type="button" id="queue-close" aria-label="Close drawing editor" class="title-button"></button></div>
   <div class="queue-body">
-    <div class="queue-controls"><label>Source <select id="queue-source"><option value="draw">Draw</option><option value="upload">Upload image</option></select></label>
+    <div class="queue-controls"><div id="queue-source" role="group" aria-label="Drawing source">
+        <label><input type="radio" name="queue-source" value="draw" checked>Draw</label>
+        <label><input type="radio" name="queue-source" value="upload">Upload image</label>
+      </div>
       <label>Size <select id="queue-size"></select></label></div>
-    <div id="queue-bounds" hidden><label>Fit inside <input id="queue-width" type="number" min="1" max="64" value="64" aria-label="Maximum upload width"></label> × <input id="queue-height" type="number" min="1" max="64" value="64" aria-label="Maximum upload height"> px</div>
+    <div id="queue-bounds" hidden><label>Fit inside <input id="queue-width" type="number" min="1" max="256" value="256" aria-label="Maximum upload width"></label> × <input id="queue-height" type="number" min="1" max="256" value="256" aria-label="Maximum upload height"> px</div>
     <label id="queue-file-label" hidden>Image <input type="file" id="queue-file" accept="image/*"></label>
     <div class="queue-paper"><canvas id="queue-paper" width="32" height="32" tabindex="0" aria-label="Drawing editor. Drag to draw, or use arrow keys and Space to mark a pixel."></canvas></div>
     <div id="queue-draw-tools">
@@ -98,6 +101,7 @@
       <div class="queue-controls"><label>Tip <select id="queue-tip"><option value="1">1 px</option><option value="3">3 px</option><option value="7">7 px</option></select></label>
         <button type="button" class="standard" id="queue-erase" aria-pressed="false">Erase</button></div>
     </div>
+    <div id="queue-center-info"></div>
     <output id="queue-info"></output>
     <div class="queue-actions"><span>Keep this tab open to draw.</span><button type="button" class="standard" id="queue-start" disabled>Add to queue</button></div>
   </div>
@@ -105,7 +109,7 @@
 <dialog id="guide">
   <form method="dialog">
     <div class="titlebar"><b>Canvas help</b><button aria-label="Close help" class="title-button">×</button></div>
-    <div class="guide-body"><p><span class="drawing-only">Tap with Pencil for one pixel or drag for a line. Pen draws a wider line. Hold Spray for a mist of color. Eraser paints white and shares your pixel budget. Choose Queue, then a center on the board, to upload or sketch a drawing that uses your turns automatically.</span> <span class="classic-only">Choose a color, then double-click or double-tap a pixel to paint it. Turn on <b>Single click</b> to paint as soon as you press.</span> Use <b>Pan</b> to move without painting or <b>Lock canvas</b> to keep the view still. <span id="rule-help">The first changed pixel starts the timer. All placements refill together.</span></p>
+    <div class="guide-body"><p><span class="drawing-only">Tap with Pencil for one pixel or drag for a line. Pen draws a wider line. Hold Spray for a mist of color. Eraser paints white and shares your pixel budget. Choose Queue and tap the board to move the green arrow. Select Use this center to upload or sketch a drawing that uses your turns automatically.</span> <span class="classic-only">Choose a color, then double-click or double-tap a pixel to paint it. Turn on <b>Single click</b> to paint as soon as you press.</span> Use <b>Pan</b> to move without painting or <b>Lock canvas</b> to keep the view still. <span id="rule-help">The first changed pixel starts the timer. All placements refill together.</span></p>
     <p>Select Pan and drag to move. Drag the Navigator thumbnail to move around the board. Scroll, pinch, or use the slider to zoom. <b>Fit</b> shows all nine million pixels.</p>
     <p>With the canvas focused, use the arrow keys to select a pixel and Enter to place it.</p><button class="standard">OK</button></div>
   </form>

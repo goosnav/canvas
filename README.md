@@ -6,7 +6,7 @@ Drawing mode starts with 128 changed pixels per 60 seconds. Tap with Pencil for 
 
 In Classic mode, choose a swatch and double-click or double-tap a pixel to paint. Toggle **Single click** in the toolbar to place one pixel as soon as you press. Select **Pan** to move without painting. Drag to pan, scroll or pinch to zoom, or drag the viewport in the lower-right Navigator. Its zoom slider and **Fit** button let you move between individual pixels and the whole sheet. With the canvas focused, the arrow keys select a cell and Enter places the pixel.
 
-**Queue** lets you pick a center on the board, then draw a transparent sketch up to 256 × 256 or choose a full-resolution image and fit it within 64 × 64 pixels or smaller custom bounds. Imports keep their aspect ratio and use palette dithering. Jobs draw in order using the same pixel allowance as the tools. Cancel any job from its progress bar. Refreshing or closing the tab discards unfinished work. A reconnect resumes from the current board while the tab stays open.
+**Queue** shows a green center marker. Tap the board or use the arrow keys to reposition it, then choose **Use this center** to draw a transparent sketch up to 256 × 256 or choose a full-resolution image and fit it within 256 × 256 pixels or smaller custom bounds. Imports keep their aspect ratio and use palette dithering. Jobs draw in order using the same pixel allowance as the tools. Cancel any job from its progress bar. Refreshing or closing the tab discards unfinished work. A reconnect resumes from the current board while the tab stays open.
 
 ## Run locally
 
