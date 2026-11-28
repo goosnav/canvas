@@ -129,3 +129,15 @@ dialog .titlebar{height:30px}
   .lock-icon::before{content:"";position:absolute;bottom:100%;left:2px;width:5px;height:6px;border:2px solid #4e5660;border-bottom:0;border-radius:5px 5px 0 0}
   .lock-icon::after{content:"";position:absolute;top:2px;left:5px;width:3px;height:5px;border-radius:2px;background:#403b33}
 }
+
+body:not(.drawing) .drawing-only,body.drawing .classic-only{display:none}
+.tools img{image-rendering:pixelated}
+.drawing #pencil .icon{width:24px;height:24px;background-image:url(/paint-tools/paintPencil.png)}
+.admin-body select{font:inherit;padding:3px}
+@media(max-width:760px),(pointer:coarse) and (max-height:570px){
+  .drawing .tools{gap:2px}
+  .drawing .tools .group{gap:1px}
+  .drawing .tools .group+.group{padding-left:2px}
+  .drawing .tools button{min-width:clamp(26px,8.5vw,44px);padding:0}
+  .drawing .placement-switch{gap:2px;padding:0 2px}
+}

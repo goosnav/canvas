@@ -1,5 +1,6 @@
-import { browserId, palette, PIXELS_PER_TURN, COOLDOWN } from './board.js';
-import { canvasPNG, chosen, sameColor, loadSnapshot, setPixel, setInk, singleClick, viewEvents } from './view.js';
+import { rasterStroke } from './strokes.js';
+import { browserId, palette, SIZE, DRAWING_DEFAULTS, STROKE_BATCH } from './board.js';
+import { canvasPNG, chosen, sameColor, loadSnapshot, setPixel, setInk, singleClick, viewEvents, setDrawing, inkAt, previewCell } from './view.js';
 
 const $ = selector => document.querySelector(selector);
 const doubleClickHint = matchMedia('(pointer: coarse)').matches ? 'Double-tap a pixel' : 'Double-click a pixel';
@@ -8,9 +9,46 @@ const save = $('#save');
 const saveLabel = save.lastElementChild;
 let ink = 3, live = false, deadline = 0, pending = 0, retry = 500;
 let saving = false;
-let rules = { pixels: PIXELS_PER_TURN, seconds: COOLDOWN / 1000 };
+let rules = { ...DRAWING_DEFAULTS };
 let available = rules.pixels;
 let socket, responseTimer, retryTimer, tick;
+// Keep one bounded batch in flight. Pending marks are a local overlay until the board confirms them.
+let queued = [], inFlight = [], flushFrame = 0, strokeTimeout;
+function clearQueued() {
+  for (const mark of [...queued, ...inFlight]) previewCell(mark.index, undefined);
+  queued = [];
+  cancelAnimationFrame(flushFrame);
+  flushFrame = 0;
+}
+function flushStroke() {
+  flushFrame = 0;
+  if (!live || inFlight.length || !queued.length) return;
+  if (!available || rules.style !== 'drawing') return clearQueued();
+  const color = queued[0].color;
+  let count = 1;
+  while (count < Math.min(queued.length, available, STROKE_BATCH) && queued[count].color === color) count++;
+  inFlight = queued.splice(0, count);
+  socket.send(JSON.stringify({ color, cells: inFlight.map(mark => mark.index) }));
+  strokeTimeout = setTimeout(() => socket.close(4000, 'Refresh drawing'), 8000);
+}
+viewEvents.addEventListener('stroke', ({ detail: { tool, from, to, color } }) => {
+  if (!live || rules.style !== 'drawing' || socket.readyState !== WebSocket.OPEN) return;
+  const limit = available - inFlight.length;
+  if (queued.length >= limit) return;
+  rasterStroke(tool, from, to, index => {
+    if (queued.length >= limit || inkAt(index) === color) return;
+    queued.push({ index, color });
+    previewCell(index, color);
+  });
+  if (!flushFrame && !inFlight.length && queued.length) flushFrame = requestAnimationFrame(flushStroke);
+});
+function finishBatch() {
+  clearTimeout(strokeTimeout);
+  for (const mark of inFlight) previewCell(mark.index, undefined);
+  inFlight = [];
+  for (const mark of queued) previewCell(mark.index, mark.color);
+  flushStroke();
+}
 const swatches = palette.map(([name, hex], index) => {
   const button = document.createElement('button');
   button.className = 'swatch';
@@ -37,6 +75,9 @@ function update() {
   const placementHint = singleClick ? 'Press a pixel' : doubleClickHint;
   place.textContent = pending ? 'Placing…' : waiting ? 'Wait ' + seconds + 's' : 'Place pixel';
   hint.textContent = !live ? '' : !chosen() ? placementHint : sameColor() ? 'Choose another color' : palette[ink][0];
+  if (live && rules.style === 'drawing') {
+    hint.textContent = waiting ? 'Refill in ' + seconds + 's' : 'Drag to draw';
+  }
   clearTimeout(tick);
   $('.turn').textContent = live ? available + '/' + rules.pixels + ' pixels' : rules.pixels + ' pixels / ' + rules.seconds + 's';
   if (seconds) tick = setTimeout(update, 250);
@@ -58,7 +99,7 @@ function connect() {
   } catch {
     // Browsers that block cookies use the IP-based allowance.
   }
-  const url = new URL('/api/live', location.href);
+  const url = new URL('/api/live?strokes=1', location.href);
   url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const ws = new WebSocket(url);
   ws.binaryType = 'arraybuffer'; socket = ws;
@@ -71,9 +112,11 @@ function connect() {
       }
       const event = JSON.parse(data);
       if (event.rules) {
+        clearQueued();
         rules = event.rules;
+        setDrawing(rules.style === 'drawing');
         window.dispatchEvent(new CustomEvent("canvas-rules", { detail: rules }));
-        $('#rule-help').textContent = `You can place ${rules.pixels} per turn. The first placement starts a ${rules.seconds}-second timer. All placements refill together.`;
+        $('#rule-help').textContent = `You can change ${rules.pixels} pixels per turn. The first placement starts a ${rules.seconds}-second timer. All placements refill together.`;
       }
       switch (event.type) {
         case 'ready':
@@ -81,6 +124,15 @@ function connect() {
           retry = 500; available = event.remaining; deadline = performance.now() + event.wait;
           setLive(true, 'Live'); break;
         case 'pixel': setPixel(event); break;
+        case 'stroke':
+          for (const i of event.cells) setPixel({ x: i % SIZE, y: Math.floor(i / SIZE), color: event.color });
+          break;
+        case 'strokeEnd':
+          if (event.remaining !== undefined) {
+            available = event.remaining; deadline = performance.now() + event.wait;
+          }
+          finishBatch();
+          break;
         case 'quota':
         case 'limit':
           available = event.remaining; deadline = performance.now() + event.wait;
@@ -97,6 +149,8 @@ function connect() {
   };
   ws.onclose = () => {
     if (ws !== socket) return;
+    clearQueued(); inFlight = []; clearTimeout(strokeTimeout);
+    setDrawing(false);
     pending = 0; clearTimeout(responseTimer); setLive(false, 'Reconnecting…');
     retryTimer = setTimeout(connect, retry + Math.random() * 250);
     retry = Math.min(12000, retry * 2);

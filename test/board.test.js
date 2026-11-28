@@ -60,6 +60,7 @@ function client(port, path = 'live', id) {
   };
   return {
     read: () => messages.length ? Promise.resolve(messages.shift()) : new Promise(r => readers.push(r)),
+    stroke: (cells, color) => ws.send(JSON.stringify({ cells, color })),
     place: (x, y, color) => ws.send(JSON.stringify({ x, y, color })),
     close: () => ws.close(),
     closed: () => once(ws, 'close')
@@ -79,11 +80,16 @@ test('IP mode shares seven placements across browsers and persists board and all
   });
 
   assert.equal(SIZE, 3000);
-  stop = await startWorker(port, storage, 'ip');
+  const key = randomUUID();
+  stop = await startWorker(port, storage, 'ip', key);
+  assert.ok((await fetch('http://127.0.0.1:' + port + '/api/admin/settings', {
+    method: 'PUT', headers: { Authorization: 'Bearer ' + key },
+    body: JSON.stringify({ style: 'classic', mode: 'ip', pixels: 7, seconds: 27 })
+  })).ok);
   const a = open(), b = open();
   for (const peer of [a, b]) {
     assert.deepEqual(await peer.read(), new Uint8Array([2]));
-    assert.deepEqual(await peer.read(), { type: 'ready', rules: { pixels: 7, seconds: 27, mode: 'ip' }, remaining: 7, wait: 0 });
+    assert.deepEqual(await peer.read(), { type: 'ready', rules: { pixels: 7, seconds: 27, mode: 'ip', style: 'classic' }, remaining: 7, wait: 0 });
   }
   a.place(0, 0, 0);
   assert.deepEqual(await a.read(), { type: 'same' });
@@ -171,14 +177,14 @@ test('browser mode separates allowances on one IP and shares them across tabs an
   const a = (await open(firstId)).peer;
   const tab = (await open(firstId)).peer;
   const b = (await open(secondId)).peer;
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 128; i++) {
     a.place(i, 0, 5);
     const pixel = { type: 'pixel', x: i, y: 0, color: 5 };
     for (const peer of [a, tab]) {
       assert.deepEqual(await peer.read(), pixel);
       const quota = await peer.read();
       assert.equal(quota.type, 'quota');
-      assert.equal(quota.remaining, 6 - i);
+      assert.equal(quota.remaining, 127 - i);
     }
     assert.deepEqual(await b.read(), pixel);
     assert.deepEqual(await a.read(), { type: 'placed' });
@@ -188,21 +194,21 @@ test('browser mode separates allowances on one IP and shares them across tabs an
   assert.equal((await open(firstId)).ready.remaining, 0);
   b.place(7, 0, 6);
   assert.deepEqual(await b.read(), { type: 'pixel', x: 7, y: 0, color: 6 });
-  assert.deepEqual(await b.read(), { type: 'quota', remaining: 6, wait: 27_000 });
+  assert.deepEqual(await b.read(), { type: 'quota', remaining: 127, wait: 60_000 });
 
   const fallback = (await open()).peer;
   const malformed = (await open('invalid')).peer;
   fallback.place(8, 0, 6);
   assert.deepEqual(await malformed.read(), { type: 'pixel', x: 8, y: 0, color: 6 });
-  assert.deepEqual(await malformed.read(), { type: 'quota', remaining: 6, wait: 27_000 });
+  assert.deepEqual(await malformed.read(), { type: 'quota', remaining: 127, wait: 60_000 });
 
   for (const peer of clients) peer.close();
   await stop();
   stop = await startWorker(port, storage, 'ip');
   const restored = await open(firstId);
-  assert.equal(restored.ready.remaining, 6);
+  assert.equal(restored.ready.remaining, 127);
   assert.deepEqual(restored.snapshot.slice(3, 12), new Uint8Array([5, 5, 5, 5, 5, 5, 5, 6, 6]));
-  assert.equal((await open(secondId)).ready.remaining, 6);
+  assert.equal((await open(secondId)).ready.remaining, 127);
 });
 
 test('the sidebar receives a cropped snapshot and in-crop updates on a read-only socket', { timeout: 10000 }, async t => {
@@ -236,10 +242,23 @@ test('the sidebar receives a cropped snapshot and in-crop updates on a read-only
   assert.deepEqual(await viewer.read(), { type: 'pixel', x, y, color });
   assert.equal((await open('preview').read())[0], color);
 
+  const brush = open('live?strokes=1');
+  await brush.read(); await brush.read();
+  const index = y * SIZE + x;
+  brush.stroke([0, index, index, index + 1], 13);
+  const batch = await brush.read();
+  assert.deepEqual(batch, { type: 'stroke', cells: [0, index, index + 1], color: 13 });
+  for (const px of [x, x + 1]) assert.deepEqual(await viewer.read(), { type: 'pixel', x: px, y, color: 13 });
+  const invalid = open('live?strokes=1');
+  await invalid.read(); await invalid.read();
+  const rejected = invalid.closed();
+  invalid.stroke([index, SIZE * SIZE], 12);
+  assert.equal((await rejected)[0].code, 1008);
+
   const closed = viewer.closed();
   viewer.place(x, y, initialColor);
   assert.equal((await closed)[0].code, 1008);
-  assert.equal((await open('preview').read())[0], color);
+  assert.equal((await open('preview').read())[0], 13);
 });
 
 test('admin settings update connected browsers, protect writes, and survive restart', { timeout: 30_000 }, async t => {
@@ -269,18 +288,24 @@ test('admin settings update connected browsers, protect writes, and survive rest
   await stop();
   stop = await startWorker(port, storage, 'browser', key);
   const a = (await open()).peer, b = (await open()).peer;
-  const shared = { pixels: 1, seconds: 2, mode: 'ip' };
+  const shared = { style: 'classic', pixels: 1, seconds: 2, mode: 'ip' };
   assert.equal((await fetch(url)).status, 401);
   assert.equal((await request('PUT', 'wrong', shared)).status, 401);
   assert.equal((await request('PUT', key, shared, { Origin: 'https://elsewhere.example' })).status, 403);
   for (const invalid of [{ pixels: 0 }, { pixels: 2.5 }, { seconds: 3601 }, { mode: 'unknown' }]) {
     assert.equal((await request('PUT', key, { ...shared, ...invalid })).status, 400);
   }
-  assert.deepEqual(await (await request('GET', key)).json(), { pixels: 7, seconds: 27, mode: 'browser' });
-  assert.deepEqual(await (await request('PUT', key, shared)).json(), shared);
+  const initial = await (await request('GET', key)).json();
+  assert.equal(initial.style, 'drawing');
+  assert.deepEqual(initial.profiles, { classic: { pixels: 7, seconds: 27 }, drawing: { pixels: 128, seconds: 60 } });
+  const { profiles, ...applied } = await (await request('PUT', key, shared)).json();
+  assert.deepEqual(applied, shared);
+  assert.deepEqual(profiles.classic, { pixels: 1, seconds: 2 });
   for (const peer of [a, b]) {
     assert.deepEqual(await peer.read(), { type: 'quota', rules: shared, remaining: 1, wait: 0 });
   }
+  a.stroke([99, 100], 5);
+  assert.deepEqual(await a.read(), { type: 'strokeEnd' });
   a.place(3, 0, 6);
   for (const peer of [a, b]) {
     assert.equal((await peer.read()).type, 'pixel');
@@ -293,7 +318,7 @@ test('admin settings update connected browsers, protect writes, and survive rest
   assert.equal(limited.type, 'limit');
   assert.ok(limited.wait > 0 && limited.wait <= 2000);
 
-  const separate = { pixels: 2, seconds: 35, mode: 'browser' };
+  const separate = { style: 'drawing', pixels: 2, seconds: 35, mode: 'browser' };
   await request('PUT', key, separate);
   for (const peer of [a, b]) assert.deepEqual((await peer.read()).rules, separate);
   for (const [i, author] of [a, b].entries()) {
@@ -308,4 +333,21 @@ test('admin settings update connected browsers, protect writes, and survive rest
   const restored = await open();
   assert.deepEqual(restored.ready.rules, separate);
   assert.deepEqual([...restored.snapshot.slice(6, 9)], [6, 6, 6]);
+  const brush = restored.peer;
+  brush.stroke([3, 3, 8, 9, 10], 6);
+  for (const x of [8, 9]) assert.deepEqual(await brush.read(), { type: 'pixel', x, y: 0, color: 6 });
+  assert.deepEqual(await brush.read(), { type: 'quota', remaining: 0, wait: 35000 });
+  assert.equal((await brush.read()).type, 'strokeEnd');
+  brush.stroke([8, 9], 0);
+  assert.equal((await brush.read()).remaining, 0);
+  const eraser = (await open()).peer;
+  eraser.stroke([2, 3, 3, 4, 5], 0);
+  for (const x of [3, 4]) assert.deepEqual(await eraser.read(), { type: 'pixel', x, y: 0, color: 0 });
+  assert.equal((await eraser.read()).remaining, 0);
+  assert.equal((await eraser.read()).type, 'strokeEnd');
+  const final = await open();
+  assert.deepEqual([...final.snapshot.slice(6, 14)], [0, 0, 6, 0, 0, 6, 6, 0]);
+  assert.deepEqual((await (await request('GET', key)).json()).profiles, {
+    classic: { pixels: 1, seconds: 2 }, drawing: { pixels: 2, seconds: 35 }
+  });
 });

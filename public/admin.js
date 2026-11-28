@@ -5,6 +5,7 @@ const settings = document.querySelector('#admin-settings');
 const keyField = document.querySelector('#admin-key');
 const message = document.querySelector('#admin-message');
 let key = '';
+let profiles = {};
 
 function showLogin() {
   key = '';
@@ -28,10 +29,19 @@ async function requestSettings(token, rules) {
 }
 
 function fill(rules) {
+  if (rules.profiles) profiles = rules.profiles;
+  profiles[rules.style] = { pixels: rules.pixels, seconds: rules.seconds };
+  settings.elements.namedItem('style').value = rules.style;
   settings.elements.pixels.value = rules.pixels;
   settings.elements.seconds.value = rules.seconds;
   settings.elements.shared.checked = rules.mode === 'ip';
 }
+
+settings.elements.namedItem('style').onchange = event => {
+  const budget = profiles[event.target.value];
+  settings.elements.pixels.value = budget.pixels;
+  settings.elements.seconds.value = budget.seconds;
+};
 
 open.onclick = event => {
   event.preventDefault();
@@ -69,6 +79,7 @@ dialog.addEventListener('submit', async event => {
       settings.elements.pixels.focus();
     } else {
       fill(await requestSettings(key, {
+        style: settings.elements.namedItem('style').value,
         pixels: settings.elements.pixels.valueAsNumber,
         seconds: settings.elements.seconds.valueAsNumber,
         mode: settings.elements.shared.checked ? 'ip' : 'browser'

@@ -14,6 +14,14 @@ const rgb = palette.map(([, hex]) => [1, 3, 5].map(i => parseInt(hex.slice(i, i 
 const center = { x: SIZE / 2, y: SIZE / 2 };
 let width = 1, height = 1, scale = 1, frame = 0, fitted = false;
 let selected = null, hover = null, grid = true, pencil = true, ink = 3;
+let drawing = false, tool = 'pencil', strokePointer = null, strokeCell = null, sprayTimer;
+const preview = new Map();
+export function inkAt(index) { return preview.get(index) ?? pixels[index]; }
+export function previewCell(index, color) {
+  if (color === undefined) preview.delete(index);
+  else preview.set(index, color);
+  invalidate();
+}
 export let singleClick = false;
 let moving = false, lastPoint, startPoint;
 const contacts = new Map();
@@ -142,10 +150,14 @@ function draw() {
     const s = Math.max(scale, 5);
     ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.strokeRect(x - 1, y - 1, s + 2, s + 2);
     ctx.strokeStyle = '#18212b'; ctx.lineWidth = 1; ctx.strokeRect(x - 1, y - 1, s + 2, s + 2);
-    if (cell === selected) {
+    if (cell === selected && !drawing) {
       ctx.globalAlpha = .68; ctx.fillStyle = palette[ink][1];
       ctx.fillRect(x, y, s, s); ctx.globalAlpha = 1;
     }
+  }
+  for (const [index, color] of preview) {
+    ctx.fillStyle = palette[color][1];
+    ctx.fillRect(ox + index % SIZE * scale, oy + Math.floor(index / SIZE) * scale, scale, scale);
   }
   ctx.restore();
   ruler('#top-ruler', true); ruler('#left-ruler', false);
@@ -172,14 +184,43 @@ function fit() {
   if (viewLock.checked) return;
   center.x = center.y = SIZE / 2; scale = fitScale(); fitted = true; invalidate();
 }
-function mode(isPencil) {
+function endStroke() {
+  clearInterval(sprayTimer);
+  strokePointer = null;
+  strokeCell = null;
+}
+function drawSegment(to) {
+  if (to) {
+    const color = tool === 'eraser' ? 0 : ink;
+    viewEvents.dispatchEvent(new CustomEvent('stroke', { detail: { tool, from: strokeCell ?? to, to, color } }));
+  }
+  strokeCell = to;
+}
+function mode(isPencil, nextTool = tool) {
+  endStroke();
   pencil = isPencil;
+  tool = nextTool;
   surface.classList.toggle('pan', !pencil);
-  document.querySelector('#pencil').setAttribute('aria-pressed', pencil);
+  for (const id of ['pencil', 'pen', 'spray', 'eraser']) {
+    document.getElementById(id).setAttribute('aria-pressed', pencil && tool === id);
+  }
   document.querySelector('#hand').setAttribute('aria-pressed', !pencil);
   invalidate();
 }
-document.querySelector('#pencil').onclick = () => mode(true);
+export function setDrawing(enabled) {
+  endStroke();
+  resetTaps();
+  if (enabled === drawing) return;
+  drawing = enabled;
+  contacts.clear();
+  surface.classList.remove('drag');
+  moving = false;
+  document.body.classList.toggle('drawing', drawing);
+  mode(true, 'pencil');
+}
+for (const id of ['pencil', 'pen', 'spray', 'eraser']) {
+  document.getElementById(id).onclick = () => mode(true, id);
+}
 document.querySelector('#hand').onclick = () => mode(false);
 document.querySelector('#single-click').onchange = event => {
   singleClick = event.currentTarget.checked;
@@ -188,6 +229,7 @@ document.querySelector('#single-click').onchange = event => {
   changed();
 };
 viewLock.onchange = () => {
+  endStroke();
   resetTaps();
   contacts.clear();
   moving = false;
@@ -224,7 +266,15 @@ surface.addEventListener('pointerdown', event => {
   contacts.set(event.pointerId, point(event));
   startPoint = lastPoint = gesture();
   moving = contacts.size > 1 || !pencil || event.button === 1;
-  if (singleClick && !moving && event.isPrimary) {
+  endStroke();
+  if (drawing && !moving && event.isPrimary) {
+    strokePointer = event.pointerId;
+    selected = null;
+    hover = cellAt(startPoint);
+    drawSegment(hover);
+    if (tool === 'spray') sprayTimer = setInterval(() => drawSegment(strokeCell), 85);
+    invalidate();
+  } else if (!drawing && singleClick && !moving && event.isPrimary) {
     selected = cellAt(startPoint);
     changed();
     invalidate();
@@ -235,6 +285,12 @@ surface.addEventListener('pointermove', event => {
   const p = point(event);
   if (!contacts.has(event.pointerId)) { hover = cellAt(p); invalidate(); return; }
   contacts.set(event.pointerId, p);
+  if (event.pointerId === strokePointer) {
+    hover = cellAt(p);
+    if (hover?.x !== strokeCell?.x || hover?.y !== strokeCell?.y) drawSegment(hover);
+    invalidate();
+    return;
+  }
   const next = gesture();
   if (Math.hypot(next.x - startPoint.x, next.y - startPoint.y) > 4) moving = true;
   if (moving && !viewLock.checked) {
@@ -246,7 +302,12 @@ surface.addEventListener('pointermove', event => {
 });
 function release(event, commit) {
   if (!contacts.has(event.pointerId)) return;
-  if (commit && !moving && pencil && !singleClick) {
+  if (event.pointerId === strokePointer) {
+    const end = cellAt(point(event));
+    if (commit && end && (end.x !== strokeCell?.x || end.y !== strokeCell?.y)) drawSegment(end);
+    endStroke();
+  }
+  if (commit && !drawing && !moving && pencil && !singleClick) {
     const p = point(event);
     selected = cellAt(p);
     const previous = lastTap;
@@ -279,9 +340,10 @@ document.addEventListener('pointerdown', event => {
   if (event.target !== surface) resetTaps();
 });
 surface.addEventListener('dblclick', event => {
-  if (!singleClick && mousePair && pencil && event.button === 0) viewEvents.dispatchEvent(new Event('place'));
+  if (!drawing && !singleClick && mousePair && pencil && event.button === 0) viewEvents.dispatchEvent(new Event('place'));
   resetTaps();
 });
+window.addEventListener('blur', endStroke);
 surface.addEventListener('pointerup', e => release(e, true));
 surface.addEventListener('lostpointercapture', e => release(e, false));
 surface.addEventListener('pointercancel', e => release(e, false));
@@ -294,7 +356,16 @@ surface.addEventListener('wheel', e => {
 surface.addEventListener('keydown', e => {
   resetTaps();
   const dirs = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); viewEvents.dispatchEvent(new Event('place')); return; }
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    if (!drawing) viewEvents.dispatchEvent(new Event('place'));
+    else if (selected && pencil) {
+      endStroke();
+      drawSegment(selected);
+      endStroke();
+    }
+    return;
+  }
   if (e.key === 'Escape') { selected = null; changed(); invalidate(); return; }
   if (!dirs[e.key]) return;
   e.preventDefault();

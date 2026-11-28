@@ -2,7 +2,9 @@
 
 A public, persistent 3000 × 3000 pixel canvas with the window chrome, font, and cursors from Goosnav Paint. The small goose pond at the center is editable down to its last pixel.
 
-Choose a swatch and double-click or double-tap a pixel to paint. Toggle **Single click** in the toolbar to place one pixel as soon as you press. Select **Pan** to move without painting. Drag to pan, scroll or pinch to zoom, or drag the viewport in the lower-right Navigator. Its zoom slider and **Fit** button let you move between individual pixels and the whole sheet. With the canvas focused, the arrow keys select a cell and Enter places the pixel.
+Drawing mode starts with 128 changed pixels per 60 seconds. Tap with Pencil for a single pixel or drag for a fine line. Pen has a three-pixel-wide tip, Spray scatters dots while held, and Eraser paints white. Each changed pixel costs one, including erasures.
+
+In Classic mode, choose a swatch and double-click or double-tap a pixel to paint. Toggle **Single click** in the toolbar to place one pixel as soon as you press. Select **Pan** to move without painting. Drag to pan, scroll or pinch to zoom, or drag the viewport in the lower-right Navigator. Its zoom slider and **Fit** button let you move between individual pixels and the whole sheet. With the canvas focused, the arrow keys select a cell and Enter places the pixel.
 
 ## Run locally
 
@@ -28,13 +30,13 @@ Wrangler publishes the static site, Worker, and SQLite-backed Durable Object tog
 
 One named Durable Object serializes placements for the whole site. It stores changed rows and each active cooldown in SQLite, then broadcasts each saved pixel over hibernating WebSockets. Reconnecting clients receive a fresh snapshot. The starter artwork and palette indices define the initial board and should remain stable across deployments.
 
-Visitors draw anonymously. By default the server permits seven changed pixels per browser profile in a 27-second window. Tabs in the same profile share an allowance through a first-party cookie. Visitors who block cookies use the public IP allowance. The first change starts the window, and all seven slots refill together at expiry. Selecting the existing color costs no turn.
+Visitors draw anonymously. Each browser profile has a shared drawing or placement budget. Tabs in the same profile share an allowance through a first-party cookie. Visitors who block cookies use the public IP allowance. The first change starts the window, and all slots refill together at expiry. Selecting the existing color costs no turn.
 
 ## Admin controls
 
 On the Worker serving the canvas, open **Settings → Variables and Secrets → Add**, select **Secret**, and name it `CANVAS_ADMIN_KEY`. Set the value to a long, randomly generated password dedicated to Canvas and deploy the secret. For local development use the same name in an ignored `.dev.vars` file. Public drawing works with the secret unset.
 
-Click **Admin** beside **Live** and enter the secret. Set pixels per turn (1–1000), seconds per turn (1–3600), and whether browsers on the same public IP share a countdown. Shared IP mode also groups devices behind the same public address. Save to apply the rules to connected editors immediately. A changed rule starts a fresh allowance for everyone and preserves the artwork. Saving identical values preserves active countdowns.
+Click **Admin** beside **Live** and enter the secret. Choose Drawing tools or Classic. Each mode remembers its own budget and refill interval. Existing boards start in Drawing mode and keep their previous limits under Classic (7 every 27 seconds on a new board). Set pixels per turn (1–1000), seconds per turn (1–3600), and whether browsers on the same public IP share a countdown. Shared IP mode also groups devices behind the same public address. Save to apply the rules to connected editors immediately. A changed rule starts a fresh allowance for everyone and preserves the artwork. Saving identical values preserves active countdowns.
 
 Rules persist in the board's SQLite storage. Before the first change, `PIXEL_RATE_LIMIT` supplies the initial mode. The admin key stays in tab memory until logout or reload. Rotating or removing the Worker secret revokes the previous key.
 

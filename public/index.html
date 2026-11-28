@@ -31,9 +31,12 @@
     <img class="brand" src="/mark.png" width="25" height="25" alt="Goosnav">
   </header>
   <div class="tools">
-    <div class="group" role="group" aria-label="Pencil tool">
-      <button id="pencil" aria-pressed="true"><span class="icon pencil" aria-hidden="true"></span><span class="tool-label">Pencil</span></button>
-      <label class="placement-switch" title="Place one pixel on press with Pencil">
+    <div class="group" role="group" aria-label="Drawing tools">
+      <button title="Pencil · 1 pixel" id="pencil" aria-pressed="true"><span class="icon pencil" aria-hidden="true"></span><span class="tool-label">Pencil</span></button>
+      <button class="drawing-only" id="pen" title="Pen · 3-pixel tip" aria-pressed="false"><img src="/paint-tools/paintBrush.png" width="24" height="24" alt=""><span class="tool-label">Pen</span></button>
+      <button class="drawing-only" id="spray" title="Spray can · hold to spray" aria-pressed="false"><img src="/paint-tools/paintAirbrush.png" width="24" height="24" alt=""><span class="tool-label">Spray</span></button>
+      <button class="drawing-only" id="eraser" title="Eraser · paints white" aria-pressed="false"><img src="/paint-tools/paintEraser.png" width="24" height="24" alt=""><span class="tool-label">Eraser</span></button>
+      <label class="classic-only placement-switch" title="Place one pixel on press with Pencil">
         <input id="single-click" type="checkbox" role="switch" autocomplete="off">
         <span class="switch-icon click-icon" aria-hidden="true"></span><span class="tool-label">Single click</span>
       </label>
@@ -76,15 +79,15 @@
       <div class="current"><span id="sample"></span></div>
       <div id="palette" role="group" aria-label="Choose a pixel color"></div>
     </div>
-    <div class="placement"><span id="hint">Select a pixel</span><button id="place" disabled>Place pixel</button></div>
+    <div class="placement"><span id="hint">Select a pixel</span><button class="classic-only" id="place" disabled>Place pixel</button></div>
   </div>
-  <footer><span class="status-cell"><span id="connection" role="status"><i></i><span>Connecting…</span></span><a id="admin-open" href="#admin" aria-haspopup="dialog">Admin</a></span><span class="coords" id="coords">—, —</span><span class="size">3000 × 3000</span><span class="turn">7 pixels / 27s</span></footer>
+  <footer><span class="status-cell"><span id="connection" role="status"><i></i><span>Connecting…</span></span><a id="admin-open" href="#admin" aria-haspopup="dialog">Admin</a></span><span class="coords" id="coords">—, —</span><span class="size">3000 × 3000</span><span class="turn">128 pixels / 60s</span></footer>
 </main>
 <dialog id="guide">
   <form method="dialog">
     <div class="titlebar"><b>Canvas help</b><button aria-label="Close help" class="title-button">×</button></div>
-    <div class="guide-body"><p>Choose a color, then double-click or double-tap a pixel to paint it. Turn on <b>Single click</b> to paint as soon as you press. Use <b>Pan</b> to move without painting or <b>Lock canvas</b> to keep the view still. <span id="rule-help">The first placement starts the timer. All placements refill together.</span></p>
-    <p>Drag to pan. Drag the Navigator thumbnail to move around the board. Scroll, pinch, or use the slider to zoom. <b>Fit</b> shows all nine million pixels.</p>
+    <div class="guide-body"><p><span class="drawing-only">Tap with Pencil for one pixel or drag for a line. Pen draws a wider line. Hold Spray for a mist of color. Eraser paints white and shares your pixel budget.</span> <span class="classic-only">Choose a color, then double-click or double-tap a pixel to paint it. Turn on <b>Single click</b> to paint as soon as you press.</span> Use <b>Pan</b> to move without painting or <b>Lock canvas</b> to keep the view still. <span id="rule-help">The first changed pixel starts the timer. All placements refill together.</span></p>
+    <p>Select Pan and drag to move. Drag the Navigator thumbnail to move around the board. Scroll, pinch, or use the slider to zoom. <b>Fit</b> shows all nine million pixels.</p>
     <p>With the canvas focused, use the arrow keys to select a pixel and Enter to place it.</p><button class="standard">OK</button></div>
   </form>
 </dialog>
@@ -97,6 +100,7 @@
       <div class="admin-actions"><button class="standard">Log in</button></div>
     </form>
     <form id="admin-settings" hidden>
+      <label>Canvas mode <select name="style"><option value="drawing">Drawing tools</option><option value="classic">Classic · individual pixels</option></select></label>
       <div class="rule-fields">
         <label>Pixels per turn<input name="pixels" type="number" min="1" max="1000" required></label>
         <label>Seconds per turn<input name="seconds" type="number" min="1" max="3600" required></label>
