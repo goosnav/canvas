@@ -232,6 +232,15 @@ function endStroke() {
   strokePointer = null;
   strokeCell = null;
 }
+function resetGesture() {
+  endStroke();
+  resetTaps();
+  contacts.clear();
+  moving = false;
+  hover = null;
+  surface.classList.remove('drag');
+  invalidate();
+}
 function drawSegment(to) {
   if (to) {
     const color = tool === 'eraser' ? 0 : ink;
@@ -252,13 +261,9 @@ function mode(isPencil, nextTool = tool) {
   invalidate();
 }
 export function setDrawing(enabled) {
-  endStroke();
-  resetTaps();
+  resetGesture();
   if (enabled === drawing) return;
   drawing = enabled;
-  contacts.clear();
-  surface.classList.remove('drag');
-  moving = false;
   document.body.classList.toggle('drawing', drawing);
   mode(true, 'pencil');
 }
@@ -279,11 +284,7 @@ document.querySelector('#single-click').onchange = event => {
   changed();
 };
 viewLock.onchange = () => {
-  endStroke();
-  resetTaps();
-  contacts.clear();
-  moving = false;
-  surface.classList.remove('drag');
+  resetGesture();
   if (viewLock.checked) mode(true);
   for (const control of document.querySelectorAll('#hand, .navigator button, #zoom-slider')) {
     control.disabled = viewLock.checked;
@@ -296,8 +297,7 @@ document.querySelector('#grid').onclick = e => {
 document.querySelector('#plus').onclick = () => zoomAt(scale * 2);
 document.querySelector('#minus').onclick = () => zoomAt(scale / 2);
 document.querySelector('#fit').onclick = fit;
-function point(event) {
-  const rect = surface.getBoundingClientRect();
+function point(event, rect = surface.getBoundingClientRect()) {
   return { x: event.clientX - rect.left, y: event.clientY - rect.top };
 }
 function cellAt(p) {
@@ -332,12 +332,15 @@ surface.addEventListener('pointerdown', event => {
   }
 });
 surface.addEventListener('pointermove', event => {
-  const p = point(event);
+  const rect = surface.getBoundingClientRect();
+  const p = point(event, rect);
   if (!contacts.has(event.pointerId)) { hover = cellAt(p); invalidate(); return; }
   contacts.set(event.pointerId, p);
   if (event.pointerId === strokePointer) {
-    hover = cellAt(p);
-    if (hover?.x !== strokeCell?.x || hover?.y !== strokeCell?.y) drawSegment(hover);
+    for (const sample of event.getCoalescedEvents?.() ?? []) {
+      extendStroke(point(sample, rect));
+    }
+    extendStroke(p);
     invalidate();
     return;
   }
@@ -350,6 +353,10 @@ surface.addEventListener('pointermove', event => {
     boundCenter(); invalidate(); lastPoint = next;
   }
 });
+function extendStroke(p) {
+  hover = cellAt(p);
+  if (hover?.x !== strokeCell?.x || hover?.y !== strokeCell?.y) drawSegment(hover);
+}
 function release(event, commit) {
   if (!contacts.has(event.pointerId)) return;
   if (event.pointerId === strokePointer) {
@@ -397,7 +404,10 @@ surface.addEventListener('dblclick', event => {
   if (!drawing && !singleClick && mousePair && pencil && event.button === 0) viewEvents.dispatchEvent(new Event('place'));
   resetTaps();
 });
-window.addEventListener('blur', endStroke);
+window.addEventListener('blur', resetGesture);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) resetGesture();
+});
 surface.addEventListener('pointerup', e => release(e, true));
 surface.addEventListener('lostpointercapture', e => release(e, false));
 surface.addEventListener('pointercancel', e => release(e, false));
