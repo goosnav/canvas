@@ -1,5 +1,3 @@
-export { CenterMaintenance } from './center-cleanup.js';
-import { centerCleanup } from './center-cleanup.js';
 import { CanvasHistory } from './history.js';
 import { DurableObject } from 'cloudflare:workers';
 import { browserId, SIZE, COOLDOWN, PIXELS_PER_TURN, DRAWING_DEFAULTS, STROKE_BATCH, initialRow, palette, PREVIEW } from '../public/board.js';
@@ -118,7 +116,6 @@ export class CanvasBoard extends DurableObject {
 
   async fetch(request) {
     const path = new URL(request.url).pathname;
-    if (path === '/maintenance/center') return centerCleanup(this.history, request);
     if (path === '/api/admin/settings') return this.adminSettings(request);
     if (path.startsWith('/api/admin/')) return this.history.handle(request);
     if (path === '/api/preview') return this.preview();
