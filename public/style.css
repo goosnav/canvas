@@ -104,9 +104,9 @@ footer>span{display:flex;align-items:center;gap:6px;height:100%;padding:0 9px;bo
 dialog{padding:0;border:2px solid #0944bf;border-radius:5px;background:var(--face);width:min(330px,90vw);font:inherit;box-shadow:3px 5px 16px #19283555}
 dialog::backdrop{background:#20395655}
 dialog .titlebar{height:30px}
-:is(#admin-close,#queue-close){display:grid;place-items:center;padding:0;background:linear-gradient(145deg,#f99a80,#d84529 55%,#b82d17);box-shadow:inset 0 0 0 1px #f08068}
-:is(#admin-close,#queue-close)::before,:is(#admin-close,#queue-close)::after{content:"";grid-area:1/1;width:13px;height:2px;background:white;transform:rotate(45deg)}
-:is(#admin-close,#queue-close)::after{transform:rotate(-45deg)}
+:is(#admin-close,#queue-close,#history-close){display:grid;place-items:center;padding:0;background:linear-gradient(145deg,#f99a80,#d84529 55%,#b82d17);box-shadow:inset 0 0 0 1px #f08068}
+:is(#admin-close,#queue-close,#history-close)::before,:is(#admin-close,#queue-close,#history-close)::after{content:"";grid-area:1/1;width:13px;height:2px;background:white;transform:rotate(45deg)}
+:is(#admin-close,#queue-close,#history-close)::after{transform:rotate(-45deg)}
 .guide-body{padding:4px 15px 12px}
 .guide-body .standard{display:block;margin-left:auto}
 @media(max-width:760px){.palette-bar{flex-wrap:wrap}.placement{margin-left:auto}#palette{grid-template-columns:repeat(16,min(4.9vw,24px))}.current{width:38px}.colors{gap:6px}}
@@ -171,3 +171,15 @@ body:not(.drawing) .drawing-only,body.drawing .classic-only{display:none}
 #queue-source label:has(:checked){background:#d7e7fa;box-shadow:inset 0 -2px #3263a1;color:#163d70}
 #queue-source label:has(:focus-visible){outline:2px dotted #134ea2;outline-offset:-3px}
 #queue-center-info{color:#17552a;font-weight:bold}
+
+#history{width:min(475px,95vw);max-height:94dvh;overflow:auto}
+.history-body{display:grid;gap:8px;padding:10px}
+.history-body fieldset{display:grid;gap:7px;min-width:0;margin:0;padding:7px 9px 9px;border:1px solid #a5a498}
+.history-body legend{color:#234378;padding:0 4px}
+.history-body form,.history-row{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+.history-body input,.history-body select{font:inherit}
+#recording input{width:4em}
+#frame-list{flex:1;min-width:10em;max-width:100%}
+#frame-preview{display:block;width:min(100%,32dvh);height:auto;margin:auto;background:white;border:1px inset #aaa;image-rendering:pixelated}
+.history-body output:empty{display:none}
+.history-body .standard{padding:4px 8px}

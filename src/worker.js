@@ -1,3 +1,4 @@
+import { CanvasHistory } from './history.js';
 import { DurableObject } from 'cloudflare:workers';
 import { browserId, SIZE, COOLDOWN, PIXELS_PER_TURN, DRAWING_DEFAULTS, STROKE_BATCH, initialRow, palette, PREVIEW } from '../public/board.js';
 
@@ -7,7 +8,7 @@ export default {
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
     const origin = request.headers.get('Origin');
     if (origin && origin !== url.origin) return new Response('Wrong origin', { status: 403 });
-    if (url.pathname === '/api/admin/settings') {
+    if (url.pathname.startsWith('/api/admin/')) {
       if (!env.CANVAS_ADMIN_KEY) return reply({ error: 'Set CANVAS_ADMIN_KEY on the Worker to enable login.' }, 503);
       const authorization = request.headers.get('Authorization') || '';
       const encode = value => new TextEncoder().encode(value);
@@ -16,7 +17,7 @@ export default {
       if (!authorization.startsWith('Bearer ') || !crypto.subtle.timingSafeEqual(expected, supplied)) {
         return reply({ error: 'Incorrect API key.' }, 401);
       }
-      if (!['GET', 'PUT'].includes(request.method)) return reply({ error: 'Unsupported method.' }, 405);
+      if (url.pathname === '/api/admin/settings' && !['GET', 'PUT'].includes(request.method)) return reply({ error: 'Unsupported method.' }, 405);
     } else {
       if (url.pathname !== '/api/live' && url.pathname !== '/api/preview') return new Response('Unknown route', { status: 404 });
       if (request.method !== 'GET' || request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
@@ -71,9 +72,12 @@ export class CanvasBoard extends DurableObject {
       drawing: { pixels: drawing.pixels, seconds: drawing.seconds }
     };
     this.rules = { style: drawing.active, mode: classic.mode, ...this.profiles[drawing.active] };
+    this.history = new CanvasHistory(ctx);
     this.key = crypto.subtle.importKey('raw', this.sql.exec('SELECT salt FROM settings').one().salt,
       { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   }
+
+  alarm() { return this.history.alarm(); }
 
   allowance(visitor, now) {
     const turn = this.sql.exec('SELECT until, remaining FROM turns WHERE visitor = ?', visitor).toArray()[0];
@@ -113,6 +117,7 @@ export class CanvasBoard extends DurableObject {
   async fetch(request) {
     const path = new URL(request.url).pathname;
     if (path === '/api/admin/settings') return this.adminSettings(request);
+    if (path.startsWith('/api/admin/')) return this.history.handle(request);
     if (path === '/api/preview') return this.preview();
     const address = request.headers.get('CF-Connecting-IP') || 'local';
     const id = browserId(request.headers.get('Cookie') ?? '');
@@ -142,7 +147,8 @@ export class CanvasBoard extends DurableObject {
       }
     }
     server.send(batch.slice(0, offset));
-    server.send(JSON.stringify({ type: 'ready', rules: this.rules, ...this.allowance(visitor, Date.now()) }));
+    const generation = this.history.clock().generation;
+    server.send(JSON.stringify({ type: 'ready', ...(generation && { generation }), rules: this.rules, ...this.allowance(visitor, Date.now()) }));
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -162,6 +168,7 @@ export class CanvasBoard extends DurableObject {
   }
 
   webSocketMessage(socket, data) {
+    if (socket.readyState !== WebSocket.OPEN) return;
     const identities = socket.deserializeAttachment();
     if (typeof identities === 'string') return socket.close(1012, 'Refresh placement settings');
     const visitor = identities?.[this.rules.mode];
@@ -206,6 +213,7 @@ export class CanvasBoard extends DurableObject {
     const wait = quota.wait || this.rules.seconds * 1000;
     this.ctx.storage.transactionSync(() => {
       for (const rowY of new Set(changed.map(i => Math.floor(i / SIZE)))) {
+        this.history.dirty(rowY);
         this.sql.exec('INSERT OR REPLACE INTO stripes VALUES (?, ?)', rowY, rows.get(rowY).buffer);
       }
       this.sql.exec('DELETE FROM turns WHERE until <= ?', now);

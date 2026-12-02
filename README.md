@@ -43,3 +43,11 @@ Click **Admin** beside **Live** and enter the secret. Choose Drawing tools or Cl
 Rules persist in the board's SQLite storage. Before the first change, `PIXEL_RATE_LIMIT` supplies the initial mode. The admin key stays in tab memory until logout or reload. Rotating or removing the Worker secret revokes the previous key.
 
 Workers Free supports this storage and WebSocket configuration. Traffic above the account's free allowances can temporarily interrupt service. See [Cloudflare's Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/).
+
+### Timelapse and canvas history
+
+Open **Admin → Timelapse & history** to preview a saved canvas, play the recording, or export a 1080 × 1080 MP4 at six captures per second. The optional blue Times New Roman timestamp in the lower-right corner shows each capture’s actual UTC date and time, including milliseconds.
+
+The board saves its first full-resolution capture when it opens after deployment. It then captures every 15 minutes, even with no visitors connected. Set the interval to 1–1440 minutes, pause or resume the schedule, or use **Capture now**. Captures share unchanged scanlines in the existing Durable Object database. History grows with edits and remains subject to the account’s storage allowance.
+
+**Restore selected**, **Upload image**, and **Clear canvas** replace the public board and reconnect viewers. Uploads fit proportionally within 3000 × 3000 pixels, centered on white and mapped to the canvas palette. History keeps a restore point immediately before and after each replacement. Playback and MP4 export use the scheduled and manual captures.

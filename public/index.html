@@ -130,9 +130,36 @@
       </div>
       <label><input type="checkbox" name="shared"> Share the countdown by IP address</label>
       <p>When off, each browser profile gets its own turn. Changing a rule starts a fresh turn for everyone.</p>
+      <button class="standard" id="history-open" type="button">Timelapse &amp; history…</button>
       <div class="admin-actions"><button class="standard" id="admin-logout" type="button">Log out</button><button class="standard">Save changes</button></div>
     </form>
     <div id="admin-message" role="status"></div>
+  </div>
+</dialog>
+<dialog id="history" aria-labelledby="history-title">
+  <div class="titlebar"><b id="history-title">Timelapse &amp; history</b><button type="button" id="history-close" aria-label="Close history" class="title-button"></button></div>
+  <div class="history-body">
+    <fieldset><legend>Recording</legend>
+      <form id="recording"><label>Capture every <input name="minutes" type="number" min="1" max="1440" value="15" required> min</label>
+        <button class="standard">Apply</button><button class="standard" type="button" id="pause-recording">Pause</button>
+        <button class="standard" type="button" id="capture-now">Capture now</button></form>
+      <output id="clock-status"></output>
+    </fieldset>
+    <fieldset><legend>Saved canvases</legend>
+      <div class="history-row"><select id="frame-list" aria-label="Saved canvas"></select>
+        <button class="standard" id="newer-frames">Newer</button><button class="standard" id="older-frames">Older</button></div>
+      <canvas id="frame-preview" width="640" height="640" aria-label="Saved canvas preview"></canvas>
+      <label><input type="checkbox" id="frame-stamp" checked> Show capture date and time (UTC)</label>
+      <div class="history-row"><button class="standard" id="play-history">Play timelapse</button><button class="standard" id="export-history">Export MP4</button>
+        <button class="standard" id="stop-history" hidden>Stop</button></div>
+    </fieldset>
+    <fieldset><legend>Replace live canvas</legend>
+      <div class="history-row"><button class="standard" id="restore-frame">Restore selected</button>
+      <button class="standard" id="upload-canvas">Upload image…</button><input type="file" accept="image/*" id="canvas-file" hidden>
+      <button class="standard" id="clear-canvas">Clear canvas…</button></div>
+      <small>A restore point is saved before each change.</small>
+    </fieldset>
+    <output id="history-message" role="status"></output>
   </div>
 </dialog>
 </body>

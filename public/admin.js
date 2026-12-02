@@ -93,3 +93,12 @@ dialog.addEventListener('submit', async event => {
     button.disabled = false;
   }
 });
+
+document.querySelector('#history-open').onclick = async () => {
+  try {
+    const { openHistory } = await import('./history.js');
+    openHistory(() => key);
+  } catch {
+    message.textContent = 'Could not open canvas history. Try again.';
+  }
+};

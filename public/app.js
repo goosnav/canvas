@@ -13,6 +13,7 @@ let ink = 3, live = false, deadline = 0, pending = 0, retry = 500;
 let saving = false;
 let rules = { ...DRAWING_DEFAULTS };
 let available = rules.pixels;
+let boardGeneration;
 let socket, responseTimer, retryTimer, tick;
 // Keep one bounded batch in flight. Pending marks are a local overlay until the board confirms them.
 let queued = [], inFlight = [], flushFrame = 0, strokeTimeout, onReceipt;
@@ -150,6 +151,11 @@ function connect() {
       switch (event.type) {
         case 'ready':
           if (!snapshotReceived) throw new Error('Missing canvas');
+          if (boardGeneration !== undefined && boardGeneration !== (event.generation ?? 0)) {
+            drawingQueue.clear();
+            document.querySelector('#queue-editor').close();
+          }
+          boardGeneration = event.generation ?? 0;
           retry = 500; available = event.remaining; deadline = performance.now() + event.wait;
           setLive(true, 'Live'); break;
         case 'pixel': setPixel(event); break;

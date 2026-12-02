@@ -59,10 +59,11 @@ export function createDrawingQueue({ colorAt, state, sendBatch }) {
     cancel.onclick = () => remove(job);
     jobs.push(job); list.append(row); wake();
   }
-  window.addEventListener('pagehide', () => {
+  function clear() {
     jobs.length = 0;
     list.replaceChildren();
     clearTimeout(timer); timer = undefined;
-  });
-  return { add, wake };
+  }
+  window.addEventListener('pagehide', clear);
+  return { add, wake, clear };
 }

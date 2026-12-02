@@ -6,9 +6,12 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "build:video": "esbuild src/timelapse-video.js --bundle --format=esm --minify --legal-comments=eof --outfile=public/generated/timelapse-video.js"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
+    "mediabunny": "1.66.5",
     "wrangler": "4.168.0"
   }
 }

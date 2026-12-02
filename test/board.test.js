@@ -351,3 +351,79 @@ test('admin settings update connected browsers, protect writes, and survive rest
     classic: { pixels: 1, seconds: 2 }, drawing: { pixels: 2, seconds: 35 }
   });
 });
+
+test('admin history captures exact frames, restores across replacement and restart, and preserves paused settings', { timeout: 35_000 }, async t => {
+  const { readFrame } = await import('../public/archive-image.js');
+  const port = await freePort(), key = randomUUID();
+  const storage = await mkdtemp(join(tmpdir(), 'canvas-history-test-'));
+  let stop = await startWorker(port, storage, 'browser', key);
+  const peers = [];
+  t.after(async () => {
+    for (const peer of peers) peer.close();
+    await stop();
+    await rm(storage, { recursive: true, force: true });
+  });
+  const api = (path, method = 'GET', body, token = key) => fetch('http://127.0.0.1:' + port + '/api/admin/' + path, {
+    method, body, headers: { Authorization: 'Bearer ' + token }
+  });
+  const json = async (...args) => {
+    const res = await api(...args);
+    assert.equal(res.status, 200, await res.clone().text());
+    return res.json();
+  };
+  const frame = async id => new Map(readFrame(await (await api('frames/' + id)).arrayBuffer()));
+  for (const [path, method] of [['history','GET'],['capture','POST'],['frames/1','GET'],['restore/1','POST'],['canvas','DELETE'],['canvas','PUT']]) {
+    assert.equal((await api(path,method,undefined,'wrong')).status, 401);
+  }
+  const first = await json('history');
+  assert.equal(first.minutes, 15);
+  assert.equal(first.frames.length, 1);
+  assert.ok(first.due > Date.now());
+  assert.equal((await api('history','PUT',JSON.stringify({ minutes: 0, paused: false }))).status, 400);
+  const paused = await json('history','PUT',JSON.stringify({ minutes: 7, paused: true }));
+  assert.equal(paused.due, null);
+  const peer = client(port,'live',randomUUID());
+  peers.push(peer); await peer.read(); await peer.read();
+  peer.place(10, 0, 3); await peer.read(); await peer.read(); await peer.read();
+  const drawn = await json('capture','POST');
+  assert.equal((await frame(drawn.id)).get(0)[10], 3);
+  assert.equal((await frame(first.frames[0].id)).has(0), false);
+  const unchanged = await json('capture','POST');
+  const newest = (await json('history')).frames;
+  assert.equal(newest[0].image, newest[1].image);
+  const closing = peer.closed();
+  await json('canvas','DELETE');
+  assert.equal((await closing)[0].code, 4001);
+  const cleared = (await json('history')).frames;
+  assert.equal((await frame(cleared[0].id)).size, 0);
+  assert.equal((await frame(cleared[1].id)).get(0)[10], 3);
+  assert.equal((await api('canvas','PUT',new Uint8Array(1))).status, 400);
+  assert.equal((await api('restore/9999999','POST')).status, 404);
+  const upload = new Uint8Array(SIZE * SIZE);
+  upload[SIZE * SIZE - 1] = 255;
+  assert.equal((await api('canvas','PUT',upload)).status, 400);
+  assert.equal((await json('history')).frames[0].id, cleared[0].id);
+  upload[SIZE * SIZE - 1] = 21;
+  await json('canvas','PUT',upload);
+  const uploaded = (await json('history')).frames[0];
+  assert.equal((await frame(uploaded.id)).get(SIZE - 1)[SIZE - 1], 21);
+  await json('restore/' + drawn.id,'POST');
+  const restored = (await json('history')).frames[0];
+  assert.deepEqual(await frame(restored.id), await frame(drawn.id));
+  const viewer = client(port,'preview');
+  peers.push(viewer);
+  const crop = await viewer.read(), source = await frame(restored.id);
+  for (let y = 0; y < PREVIEW.height; y++) {
+    const row = source.get(y + PREVIEW.y) ?? new Uint8Array(SIZE);
+    assert.deepEqual(crop.slice(y * PREVIEW.width,(y+1)*PREVIEW.width), row.slice(PREVIEW.x,PREVIEW.x+PREVIEW.width));
+  }
+  viewer.close();
+  const sequence = await json('history?after=0&until=' + unchanged.id);
+  assert.deepEqual(sequence.frames.map(f => f.id), [first.frames[0].id,drawn.id,unchanged.id]);
+  await stop();
+  stop = await startWorker(port,storage,'browser',key);
+  const restart = await json('history');
+  assert.equal(restart.minutes, 7); assert.equal(restart.due, null);
+  assert.deepEqual(await frame(restored.id), source);
+  assert.ok((await json('history','PUT',JSON.stringify({ minutes: 3, paused: false }))).due > Date.now());
+});
